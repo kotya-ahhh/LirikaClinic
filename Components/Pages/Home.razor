@@ -1,0 +1,54 @@
+@page "/"
+
+<PageTitle>Клиника Lirika</PageTitle>
+
+<section class="section">
+    <div class="container hero-section">
+        <div>
+            <span class="subtitle">Частная медицинская клиника</span>
+            <h1 class="hero-title">Забота о вашем здоровье в клинике «Lirika»</h1>
+            <p class="hero-description">Онлайн-запись к врачам, электронная медкарта и история посещений — всё в одном личном кабинете.</p>
+            <div class="hero-actions">
+                <a href="catalog" class="btn btn-primary"><i class="fa-solid fa-stethoscope"></i> Каталог услуг</a>
+                <AuthorizeView>
+                    <Authorized>
+                        <a href="cabinet" class="btn btn-outline"><i class="fa-solid fa-user"></i> Личный кабинет</a>
+                    </Authorized>
+                    <NotAuthorized>
+                        <a href="Account/Login" class="btn btn-outline"><i class="fa-solid fa-right-to-bracket"></i> Войти</a>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </div>
+        </div>
+        <div class="hero-image">
+            <img src="/img/hero-clinic.svg" alt="Холл клиники Lirika с ресепшеном" />
+        </div>
+    </div>
+</section>
+
+<section class="container">
+    <div class="features-section">
+        <div class="card">
+            <div class="feature-icon"><i class="fa-solid fa-calendar-check"></i></div>
+            <h3 class="feature-title">Онлайн-запись</h3>
+            <p class="feature-text">Выбирайте врача и удобное время — система сама подберёт свободные слоты с учётом длительности приёма.</p>
+        </div>
+        <div class="card">
+            <div class="feature-icon"><i class="fa-solid fa-folder-open"></i></div>
+            <h3 class="feature-title">Электронная медкарта</h3>
+            <p class="feature-text">История посещений, диагнозы и назначения всегда под рукой в вашем личном кабинете.</p>
+        </div>
+        <div class="card">
+            <div class="feature-icon"><i class="fa-solid fa-user-doctor"></i></div>
+            <h3 class="feature-title">Опытные врачи</h3>
+            <p class="feature-text">Специалисты высшей и первой категории по разным направлениям медицины.</p>
+        </div>
+    </div>
+</section>
+
+<div class="container"><hr class="divider" /></div>
+
+<section class="container" style="padding-bottom:40px">
+    <h2 class="section-title">О клинике</h2>
+    <p class="section-subtitle">«Lirika» — современная частная клиника в Минске. Мы автоматизировали запись на приём, ведение расписания и хранение медицинской информации, чтобы вы тратили меньше времени и получали качественную помощь.</p>
+</section>

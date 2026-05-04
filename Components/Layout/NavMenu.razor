@@ -1,0 +1,67 @@
+@implements IDisposable
+@inject NavigationManager NavigationManager
+
+<nav class="navbar">
+    <div class="container nav-container">
+        <a href="/" class="logo">
+            <span class="logo-icon"><i class="fa-solid fa-heart-pulse"></i></span>
+            Lirika
+        </a>
+
+        <div class="nav-links">
+            <NavLink class="nav-link" href="/" Match="NavLinkMatch.All"><i class="fa-solid fa-house"></i> Главная</NavLink>
+            <NavLink class="nav-link" href="catalog"><i class="fa-solid fa-stethoscope"></i> Каталог</NavLink>
+
+            <AuthorizeView Roles="@Roles.Patient" Context="patientCtx">
+                <NavLink class="nav-link" href="booking"><i class="fa-solid fa-calendar-plus"></i> Запись</NavLink>
+                <NavLink class="nav-link" href="cabinet"><i class="fa-solid fa-user"></i> Кабинет</NavLink>
+            </AuthorizeView>
+
+            <AuthorizeView Roles="@Roles.Doctor" Context="doctorCtx">
+                <NavLink class="nav-link" href="doctor"><i class="fa-solid fa-user-doctor"></i> Приём</NavLink>
+            </AuthorizeView>
+
+            <AuthorizeView Roles="@Roles.Registrar" Context="registrarCtx">
+                <NavLink class="nav-link" href="registrar"><i class="fa-solid fa-clipboard-user"></i> Регистратура</NavLink>
+            </AuthorizeView>
+
+            <AuthorizeView Roles="@Roles.Admin" Context="adminCtx">
+                <NavLink class="nav-link" href="admin"><i class="fa-solid fa-chart-line"></i> Администрирование</NavLink>
+            </AuthorizeView>
+        </div>
+
+        <div class="nav-actions">
+            <AuthorizeView Context="authCtx">
+                <Authorized>
+                    <span class="nav-link"><i class="fa-solid fa-circle-user"></i> @authCtx.User.Identity?.Name</span>
+                    <form action="Account/Logout" method="post" class="logout-form">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="ReturnUrl" value="@currentUrl" />
+                        <button type="submit" class="btn btn-text btn-primary-text"><i class="fa-solid fa-right-from-bracket"></i> Выйти</button>
+                    </form>
+                </Authorized>
+                <NotAuthorized>
+                    <a href="Account/Login" class="nav-link action-login"><i class="fa-solid fa-right-to-bracket"></i> Войти</a>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+    </div>
+</nav>
+
+@code {
+    private string? currentUrl;
+
+    protected override void OnInitialized()
+    {
+        currentUrl = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        currentUrl = NavigationManager.ToBaseRelativePath(e.Location);
+        StateHasChanged();
+    }
+
+    public void Dispose() => NavigationManager.LocationChanged -= OnLocationChanged;
+}
