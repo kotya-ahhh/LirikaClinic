@@ -1,0 +1,104 @@
+@page "/catalog"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+
+<PageTitle>Каталог — Lirika</PageTitle>
+
+<section class="section container">
+    <h1 class="section-title">Каталог услуг и врачей</h1>
+    <p class="section-subtitle">Медицинские услуги клиники и наши специалисты</p>
+
+    <div class="search-bar">
+        <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
+        <input class="search-input" placeholder="Поиск по услугам и врачам..." value="@search" @oninput="OnSearch" />
+    </div>
+
+    @if (loading)
+    {
+        <p class="text-gray">Загрузка...</p>
+    }
+    else
+    {
+        <h2 class="subsection-title">Услуги</h2>
+        <div class="services-table">
+            <div class="service-row service-header">
+                <div>Наименование</div>
+                <div>Длительность</div>
+                <div>Стоимость</div>
+                <div>Описание</div>
+            </div>
+            @foreach (var s in FilteredServices)
+            {
+                <div class="service-row">
+                    <div class="fw-600">@s.Name</div>
+                    <div>@s.DurationMinutes мин</div>
+                    <div class="text-primary fw-600">@s.CurrentPrice.ToString("0.00") BYN</div>
+                    <div class="text-gray">@s.Description</div>
+                </div>
+            }
+        </div>
+        @if (!FilteredServices.Any())
+        {
+            <p class="text-gray mt-20">Услуги не найдены.</p>
+        }
+
+        <h2 class="subsection-title mt-40">Врачи</h2>
+        <div class="doctors-grid">
+            @foreach (var d in FilteredDoctors)
+            {
+                <div class="card doctor-card">
+                    <div class="placeholder-photo"><i class="fa-solid fa-user-doctor" style="font-size:48px"></i></div>
+                    <div class="doctor-info">
+                        <span class="doctor-spec">@d.Specialization</span>
+                        <h3 class="doctor-name">@d.FullName</h3>
+                        <span class="doctor-exp">Категория: @d.Category · Кабинет @d.OfficeNumber</span>
+                        <div class="doctor-footer">
+                            <div>
+                                <span class="price-label">Приём</span>
+                                <span class="price-value">@d.AppointmentPrice.ToString("0.00") BYN</span>
+                            </div>
+                            <AuthorizeView Roles="@Roles.Patient">
+                                <a href="booking" class="btn-primary-text fw-500">Записаться</a>
+                            </AuthorizeView>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+        @if (!FilteredDoctors.Any())
+        {
+            <p class="text-gray mt-20">Врачи не найдены.</p>
+        }
+    }
+</section>
+
+@code {
+    private bool loading = true;
+    private string search = string.Empty;
+    private List<Service> services = new();
+    private List<Doctor> doctors = new();
+
+    private IEnumerable<Service> FilteredServices =>
+        string.IsNullOrWhiteSpace(search)
+            ? services
+            : services.Where(s =>
+                s.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                s.Description.Contains(search, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<Doctor> FilteredDoctors =>
+        string.IsNullOrWhiteSpace(search)
+            ? doctors
+            : doctors.Where(d =>
+                d.FullName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                d.Specialization.Contains(search, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        services = await db.Services.OrderBy(s => s.Name).ToListAsync();
+        doctors = await db.Doctors.OrderBy(d => d.FullName).ToListAsync();
+        loading = false;
+    }
+
+    private void OnSearch(ChangeEventArgs e) => search = e.Value?.ToString() ?? string.Empty;
+}
