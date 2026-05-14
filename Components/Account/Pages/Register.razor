@@ -1,0 +1,138 @@
+@page "/Account/Register"
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+
+@inject UserManager<ApplicationUser> UserManager
+@inject IUserStore<ApplicationUser> UserStore
+@inject SignInManager<ApplicationUser> SignInManager
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject IdentityRedirectManager RedirectManager
+@inject ILogger<Register> Logger
+
+<PageTitle>Регистрация — Lirika</PageTitle>
+
+<div class="container section auth-page">
+    <div class="card auth-card">
+        <h1 class="section-title">Регистрация пациента</h1>
+        <p class="section-subtitle">Создайте личный кабинет для онлайн-записи</p>
+
+        @if (identityErrors is not null)
+        {
+            <div class="alert alert-danger">
+                @foreach (var error in identityErrors)
+                {
+                    <div>@error.Description</div>
+                }
+            </div>
+        }
+
+        <EditForm Model="Input" method="post" OnValidSubmit="RegisterUser" FormName="register">
+            <DataAnnotationsValidator />
+
+            <div class="form-group">
+                <label class="form-label">ФИО</label>
+                <InputText class="search-input" maxlength="100" @bind-Value="Input.FullName" placeholder="Иванов Иван Иванович" />
+                <ValidationMessage For="() => Input.FullName" class="text-danger" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Телефон</label>
+                <InputText class="search-input" maxlength="20" @bind-Value="Input.Phone" placeholder="+375 (29) 000-00-00" />
+                <ValidationMessage For="() => Input.Phone" class="text-danger" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Email</label>
+                <InputText class="search-input" @bind-Value="Input.Email" autocomplete="username" />
+                <ValidationMessage For="() => Input.Email" class="text-danger" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Пароль</label>
+                <InputText type="password" class="search-input" @bind-Value="Input.Password" autocomplete="new-password" />
+                <ValidationMessage For="() => Input.Password" class="text-danger" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Подтверждение пароля</label>
+                <InputText type="password" class="search-input" @bind-Value="Input.ConfirmPassword" autocomplete="new-password" />
+                <ValidationMessage For="() => Input.ConfirmPassword" class="text-danger" />
+            </div>
+
+            <button type="submit" class="btn btn-primary mt-20"><i class="fa-solid fa-user-plus"></i> Зарегистрироваться</button>
+        </EditForm>
+
+        <p class="text-gray mt-20">Уже есть аккаунт? <a href="Account/Login" class="btn-primary-text">Войти</a></p>
+    </div>
+</div>
+
+@code {
+    private IEnumerable<IdentityError>? identityErrors;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = new();
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    public async Task RegisterUser(EditContext editContext)
+    {
+        var user = new ApplicationUser { FullName = Input.FullName, EmailConfirmed = true };
+        await UserStore.SetUserNameAsync(user, Input.Email, CancellationToken.None);
+
+        var emailStore = (IUserEmailStore<ApplicationUser>)UserStore;
+        await emailStore.SetEmailAsync(user, Input.Email, CancellationToken.None);
+
+        var result = await UserManager.CreateAsync(user, Input.Password);
+        if (!result.Succeeded)
+        {
+            identityErrors = result.Errors;
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var patient = new Patient
+        {
+            FullName = Input.FullName,
+            Phone = Input.Phone ?? string.Empty,
+            Gender = string.Empty,
+            Address = string.Empty
+        };
+        db.Patients.Add(patient);
+        await db.SaveChangesAsync();
+
+        user.PatientId = patient.Id;
+        await UserManager.UpdateAsync(user);
+        await UserManager.AddToRoleAsync(user, Roles.Patient);
+
+        Logger.LogInformation("Создан новый аккаунт пациента.");
+
+        await SignInManager.SignInAsync(user, isPersistent: false);
+        RedirectManager.RedirectTo(ReturnUrl);
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Укажите ФИО")]
+        [StringLength(100, MinimumLength = 2, ErrorMessage = "ФИО должно содержать от 2 до 100 символов")]
+        [RegularExpression(@"^[A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё\s\-'\.]{1,99}$", ErrorMessage = "ФИО может содержать только буквы, пробел, дефис и апостроф")]
+        public string FullName { get; set; } = "";
+
+        [Required(ErrorMessage = "Укажите телефон")]
+        [RegularExpression(@"^\+?[\d\s\-\(\)]{7,20}$", ErrorMessage = "Некорректный формат телефона")]
+        public string? Phone { get; set; }
+
+        [Required(ErrorMessage = "Укажите email")]
+        [EmailAddress(ErrorMessage = "Некорректный email")]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Укажите пароль")]
+        [StringLength(100, MinimumLength = 6, ErrorMessage = "Пароль должен быть не короче 6 символов")]
+        [DataType(DataType.Password)]
+        public string Password { get; set; } = "";
+
+        [DataType(DataType.Password)]
+        [Compare(nameof(Password), ErrorMessage = "Пароли не совпадают")]
+        public string ConfirmPassword { get; set; } = "";
+    }
+}
