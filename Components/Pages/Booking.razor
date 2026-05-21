@@ -1,0 +1,174 @@
+@page "/booking"
+@attribute [Authorize(Roles = Roles.Patient)]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject BookingService Booking
+
+<PageTitle>Запись на приём — Lirika</PageTitle>
+
+<section class="section container">
+    <h1 class="section-title">Запись на приём</h1>
+    <p class="section-subtitle">Выберите врача, услугу и удобное время</p>
+
+    @if (message is not null)
+    {
+        <div class="alert @(success ? "alert-success" : "alert-danger")">@message</div>
+    }
+
+    <div class="card mb-20">
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label">Врач</label>
+                <select class="search-input" @onchange="OnDoctorChanged">
+                    <option value="">— выберите врача —</option>
+                    @foreach (var d in doctors)
+                    {
+                        <option value="@d.Id" selected="@(d.Id == doctorId)">@d.FullName (@d.Specialization)</option>
+                    }
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Услуга</label>
+                <select class="search-input" @onchange="OnServiceChanged" disabled="@(doctorId is null)">
+                    <option value="">— выберите услугу —</option>
+                    @foreach (var s in doctorServices)
+                    {
+                        <option value="@s.Id" selected="@(s.Id == serviceId)">@s.Name (@s.DurationMinutes мин, @s.CurrentPrice.ToString("0.00") BYN)</option>
+                    }
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Дата</label>
+                <input type="date" class="search-input" min="@DateTime.Today.ToString("yyyy-MM-dd")"
+                       value="@date.ToString("yyyy-MM-dd")" @onchange="OnDateChanged" disabled="@(serviceId is null)" />
+            </div>
+        </div>
+    </div>
+
+    @if (serviceId is not null)
+    {
+        <h2 class="subsection-title">Свободное время на @date.ToString("dd.MM.yyyy")</h2>
+        @if (slots.Count == 0)
+        {
+            <p class="text-gray">На выбранную дату нет свободных слотов. Попробуйте другой день.</p>
+        }
+        else
+        {
+            <div class="slots-grid">
+                @foreach (var slot in slots)
+                {
+                    <button class="btn btn-tab @(selectedSlot == slot ? "active" : "")" @onclick="() => SelectSlot(slot)">
+                        @slot.ToString("HH:mm")
+                    </button>
+                }
+            </div>
+
+            @if (selectedSlot is not null)
+            {
+                <div class="card mt-20">
+                    <p>Записать на <strong>@selectedSlot.Value.ToString("dd.MM.yyyy, HH:mm")</strong>?</p>
+                    <button class="btn btn-primary mt-20" @onclick="Confirm" disabled="@busy">
+                        <i class="fa-solid fa-check"></i> Подтвердить запись
+                    </button>
+                </div>
+            }
+        }
+    }
+</section>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthState { get; set; }
+
+    private List<Doctor> doctors = new();
+    private List<Service> doctorServices = new();
+    private List<DateTime> slots = new();
+
+    private int? doctorId;
+    private int? serviceId;
+    private DateOnly date = DateOnly.FromDateTime(DateTime.Today);
+    private DateTime? selectedSlot;
+    private int patientId;
+
+    private string? message;
+    private bool success;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        doctors = await db.Doctors.OrderBy(d => d.FullName).ToListAsync();
+
+        if (AuthState is not null)
+        {
+            var state = await AuthState;
+            if (int.TryParse(state.User.FindFirst("PatientId")?.Value, out var pid))
+                patientId = pid;
+        }
+    }
+
+    private async Task OnDoctorChanged(ChangeEventArgs e)
+    {
+        doctorId = ParseInt(e);
+        serviceId = null;
+        selectedSlot = null;
+        slots = new();
+        doctorServices = new();
+
+        if (doctorId is int did)
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            doctorServices = await db.DoctorServices
+                .Where(ds => ds.DoctorId == did)
+                .Select(ds => ds.Service)
+                .OrderBy(s => s.Name)
+                .ToListAsync();
+        }
+    }
+
+    private async Task OnServiceChanged(ChangeEventArgs e)
+    {
+        serviceId = ParseInt(e);
+        selectedSlot = null;
+        await LoadSlots();
+    }
+
+    private async Task OnDateChanged(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+            date = d;
+        selectedSlot = null;
+        await LoadSlots();
+    }
+
+    private async Task LoadSlots()
+    {
+        slots = new();
+        if (doctorId is int did && serviceId is int sid)
+            slots = await Booking.GetFreeSlotsAsync(did, sid, date);
+    }
+
+    private void SelectSlot(DateTime slot) => selectedSlot = slot;
+
+    private async Task Confirm()
+    {
+        if (doctorId is not int did || serviceId is not int sid || selectedSlot is not DateTime start)
+            return;
+
+        busy = true;
+        var (ok, error) = await Booking.BookAsync(did, sid, patientId, start);
+        busy = false;
+
+        success = ok;
+        message = ok ? "Вы успешно записаны на приём." : error;
+
+        if (ok)
+        {
+            selectedSlot = null;
+            await LoadSlots();
+        }
+    }
+
+    private static int? ParseInt(ChangeEventArgs e) =>
+        int.TryParse(e.Value?.ToString(), out var v) ? v : null;
+}
