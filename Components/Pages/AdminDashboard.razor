@@ -1,0 +1,300 @@
+@page "/admin"
+@attribute [Authorize(Roles = Roles.Admin)]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject ReportService Reports
+@inject IJSRuntime JS
+
+<PageTitle>Администрирование — Lirika</PageTitle>
+
+<section class="section container">
+    <h1 class="section-title">Панель администратора</h1>
+
+    @if (message is not null)
+    {
+        <div class="alert @(messageOk ? "alert-success" : "alert-danger")">@message</div>
+    }
+
+    <div class="tabs mb-20" style="flex-wrap:wrap">
+        <button class="btn btn-tab @(tab == 0 ? "active" : "")" @onclick="() => tab = 0">Услуги</button>
+        <button class="btn btn-tab @(tab == 1 ? "active" : "")" @onclick="() => tab = 1">Отчёты</button>
+        <button class="btn btn-tab @(tab == 2 ? "active" : "")" @onclick="() => tab = 2">Врачи</button>
+        <button class="btn btn-tab @(tab == 3 ? "active" : "")" @onclick="() => tab = 3">Пациенты</button>
+    </div>
+
+    @if (tab == 0)
+    {
+        <div class="card mb-20" style="max-width:760px">
+            <h2 class="subsection-title">Добавить услугу</h2>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Наименование</label>
+                    <input class="search-input" @bind="ns.Name" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Стоимость, BYN</label>
+                    <input type="number" step="0.01" min="0.01" max="100000" class="search-input" @bind="ns.CurrentPrice" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Длительность, мин</label>
+                    <input type="number" min="5" max="480" step="5" class="search-input" @bind="ns.DurationMinutes" />
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Описание</label>
+                <input class="search-input" maxlength="500" @bind="ns.Description" />
+            </div>
+            <button class="btn btn-primary mt-20" @onclick="AddService"><i class="fa-solid fa-plus"></i> Добавить услугу</button>
+        </div>
+
+        <div class="card">
+            <h2 class="subsection-title">Справочник услуг</h2>
+            <p class="text-gray mb-20" style="font-size:13px">При изменении цены ранее созданные записи сохраняют прежнюю стоимость (история не меняется).</p>
+            <div class="services-table">
+                <div class="service-row service-header">
+                    <div>Наименование</div>
+                    <div>Длительность</div>
+                    <div>Цена, BYN</div>
+                    <div></div>
+                </div>
+                @foreach (var s in services)
+                {
+                    <div class="service-row">
+                        <div>
+                            <div class="fw-600">@s.Name</div>
+                            <span class="text-gray" style="font-size:13px">@s.Description</span>
+                        </div>
+                        <div>@s.DurationMinutes мин</div>
+                        <div><input type="number" step="0.01" min="0.01" max="100000" class="search-input" style="max-width:130px" @bind="s.CurrentPrice" /></div>
+                        <div style="display:flex;gap:16px;align-items:center">
+                            <button class="btn-primary-text" @onclick="() => SavePrice(s)">Сохранить</button>
+                            <button class="btn-primary-text text-danger" @onclick="() => DeleteService(s)">Удалить</button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else if (tab == 1)
+    {
+        <div class="card">
+            <h2 class="subsection-title">Отчёты за период</h2>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">С</label>
+                    <input type="date" class="search-input" value="@from.ToString("yyyy-MM-dd")" @onchange="OnFromChanged" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">По</label>
+                    <input type="date" class="search-input" value="@to.ToString("yyyy-MM-dd")" @onchange="OnToChanged" />
+                </div>
+            </div>
+
+            <div class="hero-actions mt-20">
+                <a class="btn btn-outline" href="@WorkloadUrl" target="_blank"><i class="fa-solid fa-file-word"></i> Загруженность (.docx)</a>
+                <a class="btn btn-outline" href="@FinanceUrl" target="_blank"><i class="fa-solid fa-file-word"></i> Финансы (.docx)</a>
+            </div>
+
+            <h3 class="subsection-title mt-40">Загруженность врачей</h3>
+            @if (reportError is not null)
+            {
+                <div class="alert alert-danger">@reportError</div>
+            }
+            <div class="services-table">
+                <div class="service-row service-header">
+                    <div>Врач</div>
+                    <div>Специализация</div>
+                    <div>Принято</div>
+                    <div>Выручка, BYN</div>
+                </div>
+                @foreach (var r in report)
+                {
+                    <div class="service-row">
+                        <div class="fw-600">@r.Doctor</div>
+                        <div class="text-gray">@r.Specialization</div>
+                        <div>@r.Count</div>
+                        <div class="text-primary fw-600">@r.Revenue.ToString("0.00")</div>
+                    </div>
+                }
+            </div>
+            @if (!report.Any())
+            {
+                <p class="text-gray mt-20">Нет завершённых приёмов за выбранный период.</p>
+            }
+            else
+            {
+                <p class="mt-20 fw-600">Итого приёмов: @report.Sum(r => r.Count) · Выручка: @report.Sum(r => r.Revenue).ToString("0.00") BYN</p>
+            }
+        </div>
+    }
+    else if (tab == 2)
+    {
+        <div class="card">
+            <h2 class="subsection-title">Врачи</h2>
+            <div class="services-table">
+                <div class="service-row service-header">
+                    <div>ФИО</div>
+                    <div>Специализация</div>
+                    <div>Категория</div>
+                    <div>Кабинет / Приём</div>
+                </div>
+                @foreach (var d in doctors)
+                {
+                    <div class="service-row">
+                        <div class="fw-600">@d.FullName</div>
+                        <div class="text-primary">@d.Specialization</div>
+                        <div>@d.Category</div>
+                        <div>Каб. @d.OfficeNumber · @d.AppointmentPrice.ToString("0.00") BYN</div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card">
+            <h2 class="subsection-title">Пациенты</h2>
+            <div class="services-table">
+                <div class="service-row service-header">
+                    <div>№</div>
+                    <div>ФИО</div>
+                    <div>Телефон</div>
+                    <div>Дата рождения</div>
+                </div>
+                @foreach (var p in patients)
+                {
+                    <div class="service-row">
+                        <div>@p.Id</div>
+                        <div class="fw-600">@p.FullName</div>
+                        <div class="text-gray">@p.Phone</div>
+                        <div>@(p.BirthDate == default ? "—" : p.BirthDate.ToString("dd.MM.yyyy"))</div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private int tab;
+    private string? message;
+    private bool messageOk;
+
+    private List<Service> services = new();
+    private List<Doctor> doctors = new();
+    private List<Patient> patients = new();
+    private Service ns = new();
+
+    private List<ReportService.WorkloadRow> report = new();
+    private string? reportError;
+    private DateOnly from = DateOnly.FromDateTime(DateTime.Today.AddMonths(-1));
+    private DateOnly to = DateOnly.FromDateTime(DateTime.Today);
+
+    private string WorkloadUrl => $"/reports/workload.docx?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}";
+    private string FinanceUrl => $"/reports/finance.docx?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAll();
+        await LoadReport();
+    }
+
+    private async Task LoadAll()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        services = await db.Services.OrderBy(s => s.Name).ToListAsync();
+        doctors = await db.Doctors.OrderBy(d => d.FullName).ToListAsync();
+        patients = await db.Patients.OrderBy(p => p.FullName).ToListAsync();
+    }
+
+    private async Task AddService()
+    {
+        var error = InputValidator.First(
+            InputValidator.ServiceName(ns.Name),
+            InputValidator.Price(ns.CurrentPrice),
+            InputValidator.Duration(ns.DurationMinutes),
+            InputValidator.Description(ns.Description));
+        if (error is not null) { Fail(error); return; }
+
+        ns.Name = ns.Name.Trim();
+        ns.Description = ns.Description.Trim();
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Services.Add(ns);
+        await db.SaveChangesAsync();
+
+        Ok("Услуга добавлена в справочник.");
+        ns = new();
+        await LoadAll();
+    }
+
+    private async Task SavePrice(Service s)
+    {
+        var error = InputValidator.Price(s.CurrentPrice);
+        if (error is not null) { Fail(error); return; }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var service = await db.Services.FindAsync(s.Id);
+        if (service is null) return;
+
+        service.CurrentPrice = s.CurrentPrice;
+        await db.SaveChangesAsync();
+        Ok($"Цена услуги «{service.Name}» обновлена. Существующие записи сохранили прежнюю стоимость.");
+    }
+
+    private async Task DeleteService(Service s)
+    {
+        var confirmed = await JS.InvokeAsync<bool>("confirm", $"Удалить услугу «{s.Name}»?");
+        if (!confirmed) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        var used = await db.Appointments.AnyAsync(a => a.ServiceId == s.Id);
+        if (used)
+        {
+            Fail($"Нельзя удалить услугу «{s.Name}»: по ней есть записи на приём. Удаление нарушило бы историю.");
+            return;
+        }
+
+        var links = await db.DoctorServices.Where(ds => ds.ServiceId == s.Id).ToListAsync();
+        db.DoctorServices.RemoveRange(links);
+
+        var service = await db.Services.FindAsync(s.Id);
+        if (service is not null) db.Services.Remove(service);
+
+        await db.SaveChangesAsync();
+        Ok($"Услуга «{s.Name}» удалена.");
+        await LoadAll();
+    }
+
+    private void Ok(string m) { messageOk = true; message = m; }
+    private void Fail(string m) { messageOk = false; message = m; }
+
+    private async Task OnFromChanged(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+            from = d;
+        await LoadReport();
+    }
+
+    private async Task OnToChanged(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+            to = d;
+        await LoadReport();
+    }
+
+    private async Task LoadReport()
+    {
+        try
+        {
+            report = await Reports.GetWorkloadAsync(from, to);
+            reportError = null;
+        }
+        catch (Exception ex)
+        {
+            report = new();
+            reportError = "Не удалось загрузить отчёт: " + ex.Message;
+        }
+    }
+}
