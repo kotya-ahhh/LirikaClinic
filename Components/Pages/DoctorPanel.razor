@@ -1,0 +1,205 @@
+@page "/doctor"
+@attribute [Authorize(Roles = Roles.Doctor)]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+
+<PageTitle>Приём — Lirika</PageTitle>
+
+<section class="section container">
+    <h1 class="section-title">Расписание на сегодня</h1>
+    <p class="section-subtitle">@DateTime.Today.ToString("dd.MM.yyyy")@(doctor is not null ? $" · {doctor.FullName}" : "")</p>
+
+    @if (message is not null)
+    {
+        <div class="alert @(messageOk ? "alert-success" : "alert-danger")">@message</div>
+    }
+
+    @if (selected is null)
+    {
+        @if (!today.Any())
+        {
+            <div class="card"><p class="text-gray">На сегодня записей нет.</p></div>
+        }
+        else
+        {
+            <div class="services-table">
+                <div class="service-row service-header">
+                    <div>Время</div>
+                    <div>Пациент</div>
+                    <div>Услуга</div>
+                    <div>Статус</div>
+                </div>
+                @foreach (var a in today)
+                {
+                    <div class="service-row" style="cursor:pointer" @onclick="() => Open(a.Id)">
+                        <div class="fw-600">@a.StartTime.ToString("HH:mm")</div>
+                        <div>@a.Patient.FullName</div>
+                        <div class="text-gray">@a.Service.Name</div>
+                        <div>@StatusText(a.Status)</div>
+                    </div>
+                }
+            </div>
+        }
+    }
+    else
+    {
+        <button class="btn btn-text btn-primary-text mb-20" @onclick="Close">
+            <i class="fa-solid fa-arrow-left"></i> Назад к расписанию
+        </button>
+
+        <div class="hero-section" style="align-items:start">
+            <div class="card">
+                <h2 class="subsection-title">Карта пациента</h2>
+                <p class="fw-600">@selected.Patient.FullName</p>
+                <p class="text-gray">Медкарта № @selected.Patient.Id</p>
+                <p class="text-gray">Дата рождения: @(selected.Patient.BirthDate == default ? "—" : selected.Patient.BirthDate.ToString("dd.MM.yyyy"))</p>
+                <p class="text-gray">Пол: @(string.IsNullOrEmpty(selected.Patient.Gender) ? "—" : selected.Patient.Gender)</p>
+                <p class="text-gray">Телефон: @selected.Patient.Phone</p>
+
+                <h3 class="subsection-title mt-40">История болезней</h3>
+                @if (!patientHistory.Any())
+                {
+                    <p class="text-gray">Нет завершённых приёмов.</p>
+                }
+                else
+                {
+                    @foreach (var h in patientHistory)
+                    {
+                        <div class="appointment-time-box" style="flex-direction:column;gap:6px;align-items:flex-start">
+                            <span class="fw-600">@h.StartTime.ToString("dd.MM.yyyy") · @h.Doctor.FullName</span>
+                            <span class="text-gray">Жалобы: @(string.IsNullOrWhiteSpace(h.Complaints) ? "—" : h.Complaints)</span>
+                            <span class="text-gray">Диагноз: @(string.IsNullOrWhiteSpace(h.Diagnosis) ? "—" : h.Diagnosis)</span>
+                            <span class="text-gray">Лечение: @(string.IsNullOrWhiteSpace(h.Treatment) ? "—" : h.Treatment)</span>
+                        </div>
+                    }
+                }
+            </div>
+
+            <div class="card">
+                <h2 class="subsection-title">Приём @selected.StartTime.ToString("HH:mm") · @selected.Service.Name</h2>
+                <div class="form-group">
+                    <label class="form-label">Жалобы</label>
+                    <textarea class="search-input" rows="3" maxlength="1000" @bind="complaints"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Диагноз</label>
+                    <textarea class="search-input" rows="3" maxlength="1000" @bind="diagnosis"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Назначенное лечение</label>
+                    <textarea class="search-input" rows="3" maxlength="2000" @bind="treatment"></textarea>
+                </div>
+                <button class="btn btn-primary mt-20" @onclick="SaveResult" disabled="@(selected.Status == AppointmentStatus.Completed)">
+                    <i class="fa-solid fa-floppy-disk"></i> Сохранить и завершить приём
+                </button>
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthState { get; set; }
+
+    private Doctor? doctor;
+    private int doctorId;
+    private List<Appointment> today = new();
+    private Appointment? selected;
+    private List<Appointment> patientHistory = new();
+    private string? complaints;
+    private string? diagnosis;
+    private string? treatment;
+    private string? message;
+    private bool messageOk;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthState is not null)
+        {
+            var state = await AuthState;
+            if (int.TryParse(state.User.FindFirst("DoctorId")?.Value, out var did))
+                doctorId = did;
+        }
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        doctor = await db.Doctors.FindAsync(doctorId);
+
+        var start = DateTime.Today;
+        var end = DateTime.Today.AddDays(1);
+        today = await db.Appointments
+            .Include(a => a.Patient).Include(a => a.Service)
+            .Where(a => a.DoctorId == doctorId && a.StartTime >= start && a.StartTime < end && a.Status != AppointmentStatus.Cancelled)
+            .OrderBy(a => a.StartTime)
+            .ToListAsync();
+    }
+
+    private async Task Open(int appointmentId)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        selected = await db.Appointments
+            .Include(x => x.Patient).Include(x => x.Service).Include(x => x.Doctor)
+            .FirstOrDefaultAsync(x => x.Id == appointmentId);
+        if (selected is null) return;
+
+        complaints = selected.Complaints;
+        diagnosis = selected.Diagnosis;
+        treatment = selected.Treatment;
+
+        patientHistory = await db.Appointments
+            .Include(x => x.Doctor)
+            .Where(x => x.PatientId == selected.PatientId && x.Status == AppointmentStatus.Completed && x.Id != selected.Id)
+            .OrderByDescending(x => x.StartTime)
+            .ToListAsync();
+    }
+
+    private void Close()
+    {
+        selected = null;
+        patientHistory = new();
+    }
+
+    private async Task SaveResult()
+    {
+        if (selected is null) return;
+
+        if (string.IsNullOrWhiteSpace(complaints))
+        {
+            messageOk = false;
+            message = "Заполните жалобы пациента.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(diagnosis))
+        {
+            messageOk = false;
+            message = "Укажите диагноз.";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var appointment = await db.Appointments.FindAsync(selected.Id);
+        if (appointment is null) return;
+
+        appointment.Complaints = complaints?.Trim();
+        appointment.Diagnosis = diagnosis?.Trim();
+        appointment.Treatment = treatment?.Trim();
+        appointment.Status = AppointmentStatus.Completed;
+        await db.SaveChangesAsync();
+
+        messageOk = true;
+        message = "Результаты приёма сохранены.";
+        selected = null;
+        await Load();
+    }
+
+    private static string StatusText(AppointmentStatus s) => s switch
+    {
+        AppointmentStatus.Scheduled => "Запланирован",
+        AppointmentStatus.Completed => "Завершён",
+        AppointmentStatus.Cancelled => "Отменён",
+        _ => "—"
+    };
+}

@@ -1,0 +1,826 @@
+@page "/registrar"
+@attribute [Authorize(Roles = Roles.Registrar)]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject BookingService Booking
+@inject IWebHostEnvironment Env
+
+<PageTitle>Регистратура — Lirika</PageTitle>
+
+<section class="section container">
+    <h1 class="section-title">Рабочее место регистратора</h1>
+
+    @if (message is not null)
+    {
+        <div class="alert @(success ? "alert-success" : "alert-danger")">@message</div>
+    }
+
+    <div class="tabs mb-20" style="flex-wrap:wrap">
+        <button class="btn btn-tab @(tab == 0 ? "active" : "")" @onclick="() => tab = 0">Новый пациент</button>
+        <button class="btn btn-tab @(tab == 1 ? "active" : "")" @onclick="SwitchPatients">Пациенты</button>
+        <button class="btn btn-tab @(tab == 6 ? "active" : "")" @onclick="SwitchDoctors">Врачи</button>
+        <button class="btn btn-tab @(tab == 2 ? "active" : "")" @onclick="() => tab = 2">График врачей</button>
+        <button class="btn btn-tab @(tab == 3 ? "active" : "")" @onclick="SwitchBooking">Запись на приём</button>
+        <button class="btn btn-tab @(tab == 4 ? "active" : "")" @onclick="() => tab = 4">Список на день</button>
+        <button class="btn btn-tab @(tab == 5 ? "active" : "")" @onclick="SwitchNewDoctor">Новый врач</button>
+    </div>
+
+    @if (tab == 0)
+    {
+        <div class="card" style="max-width:680px">
+            <h2 class="subsection-title">Регистрация нового пациента</h2>
+            <div class="form-group">
+                <label class="form-label">ФИО</label>
+                <input class="search-input" maxlength="100" @bind="np.FullName" />
+            </div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Дата рождения</label>
+                    <input type="date" class="search-input" max="@DateTime.Today.ToString("yyyy-MM-dd")" value="@(npBirth?.ToString("yyyy-MM-dd"))" @onchange="OnNewBirthChanged" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Пол</label>
+                    <select class="search-input" @bind="np.Gender">
+                        <option value="">—</option>
+                        <option value="Мужской">Мужской</option>
+                        <option value="Женский">Женский</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Телефон</label>
+                <input class="search-input" maxlength="20" placeholder="+375 (29) 000-00-00" @bind="np.Phone" />
+            </div>
+            <div class="form-group">
+                <label class="form-label">Адрес</label>
+                <input class="search-input" maxlength="200" @bind="np.Address" />
+            </div>
+            <button class="btn btn-primary mt-20" @onclick="CreatePatient">
+                <i class="fa-solid fa-user-plus"></i> Завести медкарту
+            </button>
+        </div>
+    }
+    else if (tab == 1)
+    {
+        <div class="card">
+            <h2 class="subsection-title">Пациенты</h2>
+            <div class="search-bar">
+                <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
+                <input class="search-input" placeholder="Поиск по ФИО или телефону..." value="@pSearch" @oninput="e => pSearch = e.Value?.ToString() ?? string.Empty" />
+            </div>
+            <div class="services-table">
+                <div class="service-row service-header">
+                    <div>№</div>
+                    <div>ФИО</div>
+                    <div>Телефон</div>
+                    <div></div>
+                </div>
+                @foreach (var p in PatientsFiltered)
+                {
+                    <div class="service-row">
+                        <div>@p.Id</div>
+                        <div class="fw-600">@p.FullName</div>
+                        <div class="text-gray">@p.Phone</div>
+                        <div><button class="btn-primary-text" @onclick="() => EditPatient(p)">Редактировать</button></div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (editPatient is not null)
+        {
+            <div class="card mt-20" style="max-width:680px">
+                <h3 class="subsection-title">Редактирование: @editPatient.FullName</h3>
+                <div class="form-group">
+                    <label class="form-label">ФИО</label>
+                    <input class="search-input" maxlength="100" @bind="editPatient.FullName" />
+                </div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label">Дата рождения</label>
+                        <input type="date" class="search-input" max="@DateTime.Today.ToString("yyyy-MM-dd")" value="@(editPatient.BirthDate == default ? "" : editPatient.BirthDate.ToString("yyyy-MM-dd"))" @onchange="OnEditBirthChanged" />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Пол</label>
+                        <select class="search-input" @bind="editPatient.Gender">
+                            <option value="">—</option>
+                            <option value="Мужской">Мужской</option>
+                            <option value="Женский">Женский</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Телефон</label>
+                    <input class="search-input" maxlength="20" @bind="editPatient.Phone" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Адрес</label>
+                    <input class="search-input" maxlength="200" @bind="editPatient.Address" />
+                </div>
+                <div class="hero-actions mt-20">
+                    <button class="btn btn-primary" @onclick="SavePatient">Сохранить</button>
+                    <button class="btn btn-outline" @onclick="() => editPatient = null">Отмена</button>
+                </div>
+            </div>
+        }
+    }
+    else if (tab == 6)
+    {
+        <div class="card">
+            <h2 class="subsection-title">Врачи</h2>
+            <div class="search-bar">
+                <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
+                <input class="search-input" placeholder="Поиск по ФИО или специализации..." value="@docSearch" @oninput="e => docSearch = e.Value?.ToString() ?? string.Empty" />
+            </div>
+            <div class="services-table">
+                <div class="service-row service-header">
+                    <div>Врач</div>
+                    <div>Специализация</div>
+                    <div>Категория</div>
+                    <div>Кабинет / приём</div>
+                </div>
+                @foreach (var d in DoctorsFiltered)
+                {
+                    <div class="service-row">
+                        <div style="display:flex;align-items:center;gap:12px;min-width:0">
+                            <img class="doctor-photo-sm" src="@(string.IsNullOrEmpty(d.PhotoUrl) ? "/img/doctor-default.svg" : d.PhotoUrl)" alt="Фото врача" />
+                            <span class="fw-600">@d.FullName</span>
+                        </div>
+                        <div class="text-primary">@d.Specialization</div>
+                        <div>@d.Category</div>
+                        <div>Каб. @d.OfficeNumber · @d.AppointmentPrice.ToString("0.00") BYN</div>
+                    </div>
+                }
+                @if (!DoctorsFiltered.Any())
+                {
+                    <div class="service-row"><div class="text-gray">Врачи не найдены.</div></div>
+                }
+            </div>
+        </div>
+    }
+    else if (tab == 2)
+    {
+        <div class="card">
+            <h2 class="subsection-title">График работы врача (на неделю)</h2>
+            <div class="form-group" style="max-width:420px">
+                <label class="form-label">Врач</label>
+                <select class="search-input" @onchange="OnScheduleDoctorChanged">
+                    <option value="">— выберите врача —</option>
+                    @foreach (var d in doctors)
+                    {
+                        <option value="@d.Id" selected="@(d.Id == schedDoctorId)">@d.FullName</option>
+                    }
+                </select>
+            </div>
+
+            @if (schedDoctorId is not null)
+            {
+                <div class="services-table">
+                    <div class="service-row service-header">
+                        <div>День недели</div>
+                        <div>Работает</div>
+                        <div>Начало</div>
+                        <div>Конец</div>
+                    </div>
+                    @foreach (var row in week)
+                    {
+                        <div class="service-row">
+                            <div class="fw-600">@DayName(row.DayOfWeek)</div>
+                            <div><input type="checkbox" @bind="row.IsWorking" /></div>
+                            <div><input type="time" class="search-input" value="@row.StartTime.ToString("HH:mm")" @onchange="e => OnTimeChanged(row, true, e)" /></div>
+                            <div><input type="time" class="search-input" value="@row.EndTime.ToString("HH:mm")" @onchange="e => OnTimeChanged(row, false, e)" /></div>
+                        </div>
+                    }
+                </div>
+                <button class="btn btn-primary mt-20" @onclick="SaveSchedule">
+                    <i class="fa-solid fa-floppy-disk"></i> Сохранить график
+                </button>
+            }
+        </div>
+    }
+    else if (tab == 3)
+    {
+        <div class="card">
+            <h2 class="subsection-title">Запись пациента на приём</h2>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Пациент</label>
+                    <select class="search-input" @onchange="e => regPatientId = ParseInt(e)">
+                        <option value="">— выберите —</option>
+                        @foreach (var p in patients)
+                        {
+                            <option value="@p.Id" selected="@(p.Id == regPatientId)">@p.FullName (№@p.Id)</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Врач</label>
+                    <select class="search-input" @onchange="OnBookDoctorChanged">
+                        <option value="">— выберите —</option>
+                        @foreach (var d in doctors)
+                        {
+                            <option value="@d.Id" selected="@(d.Id == bookDoctorId)">@d.FullName</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Услуга</label>
+                    <select class="search-input" @onchange="OnBookServiceChanged" disabled="@(bookDoctorId is null)">
+                        <option value="">— выберите —</option>
+                        @foreach (var s in bookServices)
+                        {
+                            <option value="@s.Id" selected="@(s.Id == bookServiceId)">@s.Name (@s.DurationMinutes мин)</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Дата</label>
+                    <input type="date" class="search-input" min="@DateTime.Today.ToString("yyyy-MM-dd")"
+                           value="@bookDate.ToString("yyyy-MM-dd")" @onchange="OnBookDateChanged" disabled="@(bookServiceId is null)" />
+                </div>
+            </div>
+
+            @if (bookServiceId is not null)
+            {
+                @if (regSlots.Count == 0)
+                {
+                    <p class="text-gray mt-20">Нет свободных слотов на выбранную дату.</p>
+                }
+                else
+                {
+                    <div class="slots-grid mt-20">
+                        @foreach (var slot in regSlots)
+                        {
+                            <button class="btn btn-tab @(regSlot == slot ? "active" : "")" @onclick="() => regSlot = slot">@slot.ToString("HH:mm")</button>
+                        }
+                    </div>
+                    <button class="btn btn-primary mt-20" @onclick="BookForPatient" disabled="@(regSlot is null || regPatientId is null)">
+                        <i class="fa-solid fa-calendar-check"></i> Записать пациента
+                    </button>
+                }
+            }
+        </div>
+    }
+    else if (tab == 4)
+    {
+        <div class="card">
+            <h2 class="subsection-title">Список записанных на @dayDate.ToString("dd.MM.yyyy")</h2>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Врач</label>
+                    <select class="search-input" @onchange="OnDayDoctorChanged">
+                        <option value="">— выберите —</option>
+                        @foreach (var d in doctors)
+                        {
+                            <option value="@d.Id" selected="@(d.Id == dayDoctorId)">@d.FullName</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Дата</label>
+                    <input type="date" class="search-input" value="@dayDate.ToString("yyyy-MM-dd")" @onchange="OnDayDateChanged" />
+                </div>
+            </div>
+
+            @if (dayDoctorId is not null)
+            {
+                @if (!dayList.Any())
+                {
+                    <p class="text-gray mt-20">Записей нет.</p>
+                }
+                else
+                {
+                    <div class="services-table mt-20">
+                        <div class="service-row service-header">
+                            <div>Время</div>
+                            <div>Пациент</div>
+                            <div>Услуга</div>
+                            <div>Действие</div>
+                        </div>
+                        @foreach (var a in dayList)
+                        {
+                            <div class="service-row">
+                                <div class="fw-600">@a.StartTime.ToString("HH:mm")–@a.EndTime.ToString("HH:mm")</div>
+                                <div>@a.Patient.FullName</div>
+                                <div class="text-gray">@a.Service.Name</div>
+                                <div>
+                                    @if (a.Status == AppointmentStatus.Scheduled)
+                                    {
+                                        <button class="btn-primary-text text-danger" @onclick="() => CancelReg(a.Id)">Отменить</button>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-gray">@StatusText(a.Status)</span>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        </div>
+    }
+    else
+    {
+        <div class="card" style="max-width:760px">
+            <h2 class="subsection-title">Регистрация нового врача</h2>
+            <div class="doctor-form-layout">
+                <div class="doctor-form-photo">
+                    <div class="photo-preview">
+                        <img src="@(string.IsNullOrEmpty(nd.PhotoUrl) ? "/img/doctor-default.svg" : nd.PhotoUrl)" alt="Фото врача" />
+                    </div>
+                    <div class="form-group mt-20" style="margin-bottom:0;width:100%">
+                        <label class="btn btn-outline" style="cursor:pointer;justify-content:center;width:100%">
+                            <i class="fa-solid fa-image"></i> Загрузить фото
+                            <InputFile OnChange="OnPhotoSelected" accept="image/png, image/jpeg, image/webp" style="display:none" />
+                        </label>
+                    </div>
+                    <span class="text-gray" style="font-size:12px;display:block;margin-top:8px;text-align:center">JPG, PNG до 5 МБ</span>
+                </div>
+                <div style="min-width:0">
+                    <div class="form-group">
+                        <label class="form-label">ФИО</label>
+                        <input class="search-input" maxlength="100" @bind="nd.FullName" />
+                    </div>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label class="form-label">Специализация</label>
+                            <input class="search-input" maxlength="100" @bind="nd.Specialization" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Категория</label>
+                            <select class="search-input" @bind="nd.Category">
+                                <option value="">—</option>
+                                <option value="Высшая">Высшая</option>
+                                <option value="Первая">Первая</option>
+                                <option value="Вторая">Вторая</option>
+                                <option value="Без категории">Без категории</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Кабинет</label>
+                            <input class="search-input" maxlength="10" @bind="nd.OfficeNumber" />
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Стоимость приёма, BYN</label>
+                            <input type="number" step="0.01" min="0.01" max="100000" class="search-input" @bind="nd.AppointmentPrice" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group mt-20">
+                <label class="form-label">Оказываемые услуги</label>
+                <div class="services-check-grid">
+                    @foreach (var s in allServices)
+                    {
+                        <label class="form-check" style="margin-bottom:0">
+                            <input type="checkbox" checked="@selectedServiceIds.Contains(s.Id)"
+                                   @onchange="e => ToggleService(s.Id, (bool)(e.Value ?? false))" />
+                            @s.Name
+                        </label>
+                    }
+                </div>
+                @if (!allServices.Any())
+                {
+                    <span class="text-gray" style="font-size:13px">Сначала добавьте услуги в справочник (администратор).</span>
+                }
+            </div>
+
+            <button class="btn btn-primary mt-20" @onclick="AddDoctor">
+                <i class="fa-solid fa-user-doctor"></i> Добавить врача
+            </button>
+            <span class="text-gray" style="font-size:13px;display:block;margin-top:10px">Новому врачу назначается график Пн–Пт 9:00–17:00, который можно изменить во вкладке «График врачей».</span>
+        </div>
+    }
+</section>
+
+@code {
+    private int tab;
+    private string? message;
+    private bool success;
+
+    private List<Doctor> doctors = new();
+    private List<Patient> patients = new();
+
+    private Patient np = new();
+    private DateOnly? npBirth;
+
+    private string pSearch = string.Empty;
+    private Patient? editPatient;
+    private string docSearch = string.Empty;
+
+    private int? schedDoctorId;
+    private List<ScheduleDay> week = new();
+
+    private int? regPatientId;
+    private int? bookDoctorId;
+    private int? bookServiceId;
+    private List<Service> bookServices = new();
+    private DateOnly bookDate = DateOnly.FromDateTime(DateTime.Today);
+    private List<DateTime> regSlots = new();
+    private DateTime? regSlot;
+
+    private int? dayDoctorId;
+    private DateOnly dayDate = DateOnly.FromDateTime(DateTime.Today);
+    private List<Appointment> dayList = new();
+
+    private Doctor nd = new();
+    private HashSet<int> selectedServiceIds = new();
+    private List<Service> allServices = new();
+
+    private IEnumerable<Patient> PatientsFiltered =>
+        string.IsNullOrWhiteSpace(pSearch)
+            ? patients
+            : patients.Where(p =>
+                p.FullName.Contains(pSearch, StringComparison.OrdinalIgnoreCase) ||
+                p.Phone.Contains(pSearch, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<Doctor> DoctorsFiltered =>
+        string.IsNullOrWhiteSpace(docSearch)
+            ? doctors
+            : doctors.Where(d =>
+                d.FullName.Contains(docSearch, StringComparison.OrdinalIgnoreCase) ||
+                d.Specialization.Contains(docSearch, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync() => await LoadBase();
+
+    private async Task LoadBase()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        doctors = await db.Doctors.OrderBy(d => d.FullName).ToListAsync();
+        patients = await db.Patients.OrderBy(p => p.FullName).ToListAsync();
+    }
+
+    private async Task SwitchPatients()
+    {
+        tab = 1;
+        await LoadBase();
+    }
+
+    private async Task SwitchDoctors()
+    {
+        tab = 6;
+        await LoadBase();
+    }
+
+    private async Task SwitchBooking()
+    {
+        tab = 3;
+        await LoadBase();
+    }
+
+    private async Task SwitchNewDoctor()
+    {
+        tab = 5;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        allServices = await db.Services.OrderBy(s => s.Name).ToListAsync();
+    }
+
+    private void ToggleService(int id, bool on)
+    {
+        if (on) selectedServiceIds.Add(id);
+        else selectedServiceIds.Remove(id);
+    }
+
+    private async Task OnPhotoSelected(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file is null) return;
+
+        var allowed = new[] { "image/png", "image/jpeg", "image/webp" };
+        if (!allowed.Contains(file.ContentType)) { Fail("Допустимы изображения в формате JPG, PNG или WEBP."); return; }
+
+        const long maxSize = 5 * 1024 * 1024;
+        if (file.Size > maxSize) { Fail("Размер файла не должен превышать 5 МБ."); return; }
+
+        var ext = file.ContentType switch
+        {
+            "image/png" => ".png",
+            "image/webp" => ".webp",
+            _ => ".jpg"
+        };
+
+        var dir = Path.Combine(Env.WebRootPath, "uploads", "doctors");
+        Directory.CreateDirectory(dir);
+        var fileName = $"doctor_{Guid.NewGuid():N}{ext}";
+        var fullPath = Path.Combine(dir, fileName);
+
+        await using (var fs = new FileStream(fullPath, FileMode.Create))
+        {
+            await file.OpenReadStream(maxSize).CopyToAsync(fs);
+        }
+
+        nd.PhotoUrl = $"/uploads/doctors/{fileName}";
+        Ok("Фото загружено. Не забудьте сохранить врача.");
+    }
+
+    private async Task AddDoctor()
+    {
+        var error = InputValidator.First(
+            InputValidator.FullName(nd.FullName),
+            string.IsNullOrWhiteSpace(nd.Specialization) ? "Укажите специализацию." : null,
+            string.IsNullOrWhiteSpace(nd.Category) ? "Выберите категорию." : null,
+            string.IsNullOrWhiteSpace(nd.OfficeNumber) ? "Укажите номер кабинета." : null,
+            InputValidator.Price(nd.AppointmentPrice));
+        if (error is not null) { Fail(error); return; }
+        if (selectedServiceIds.Count == 0) { Fail("Выберите хотя бы одну оказываемую услугу."); return; }
+
+        nd.FullName = nd.FullName.Trim();
+        nd.Specialization = nd.Specialization.Trim();
+        nd.OfficeNumber = nd.OfficeNumber.Trim();
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Doctors.Add(nd);
+        await db.SaveChangesAsync();
+
+        foreach (var sid in selectedServiceIds)
+            db.DoctorServices.Add(new DoctorService { DoctorId = nd.Id, ServiceId = sid });
+
+        for (var day = DayOfWeek.Monday; day <= DayOfWeek.Friday; day++)
+            db.ScheduleDays.Add(new ScheduleDay
+            {
+                DoctorId = nd.Id,
+                DayOfWeek = day,
+                IsWorking = true,
+                StartTime = new TimeOnly(9, 0),
+                EndTime = new TimeOnly(17, 0)
+            });
+
+        await db.SaveChangesAsync();
+
+        Ok($"Врач «{nd.FullName}» добавлен и доступен в каталоге.");
+        nd = new();
+        selectedServiceIds = new();
+        await LoadBase();
+    }
+
+    private void OnNewBirthChanged(ChangeEventArgs e) =>
+        npBirth = DateOnly.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+
+    private async Task CreatePatient()
+    {
+        var error = InputValidator.First(
+            InputValidator.FullName(np.FullName),
+            InputValidator.BirthDate(npBirth),
+            InputValidator.Gender(np.Gender),
+            InputValidator.Phone(np.Phone),
+            InputValidator.Address(np.Address));
+        if (error is not null) { Fail(error); return; }
+
+        np.FullName = np.FullName.Trim();
+        np.Phone = np.Phone.Trim();
+        np.Address = np.Address.Trim();
+        np.BirthDate = npBirth ?? default;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Patients.Add(np);
+        await db.SaveChangesAsync();
+
+        Ok($"Пациент зарегистрирован, медкарта № {np.Id}.");
+        np = new();
+        npBirth = null;
+        await LoadBase();
+    }
+
+    private void EditPatient(Patient p) => editPatient = new Patient
+    {
+        Id = p.Id,
+        FullName = p.FullName,
+        BirthDate = p.BirthDate,
+        Gender = p.Gender,
+        Phone = p.Phone,
+        Address = p.Address
+    };
+
+    private void OnEditBirthChanged(ChangeEventArgs e)
+    {
+        if (editPatient is null) return;
+        editPatient.BirthDate = DateOnly.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : default;
+    }
+
+    private async Task SavePatient()
+    {
+        if (editPatient is null) return;
+
+        DateOnly? editBirth = editPatient.BirthDate == default ? null : editPatient.BirthDate;
+        var error = InputValidator.First(
+            InputValidator.FullName(editPatient.FullName),
+            InputValidator.BirthDate(editBirth),
+            InputValidator.Gender(editPatient.Gender),
+            InputValidator.Phone(editPatient.Phone),
+            InputValidator.Address(editPatient.Address));
+        if (error is not null) { Fail(error); return; }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var p = await db.Patients.FindAsync(editPatient.Id);
+        if (p is null) return;
+
+        p.FullName = editPatient.FullName.Trim();
+        p.BirthDate = editPatient.BirthDate;
+        p.Gender = editPatient.Gender;
+        p.Phone = editPatient.Phone.Trim();
+        p.Address = editPatient.Address.Trim();
+        await db.SaveChangesAsync();
+
+        Ok("Данные пациента сохранены.");
+        editPatient = null;
+        await LoadBase();
+    }
+
+    private async Task OnScheduleDoctorChanged(ChangeEventArgs e)
+    {
+        schedDoctorId = ParseInt(e);
+        week = new();
+        if (schedDoctorId is not int did) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var existing = await db.ScheduleDays.Where(s => s.DoctorId == did).ToListAsync();
+
+        foreach (var day in WeekDays)
+        {
+            var row = existing.FirstOrDefault(x => x.DayOfWeek == day)
+                ?? new ScheduleDay { DoctorId = did, DayOfWeek = day, IsWorking = false, StartTime = new TimeOnly(9, 0), EndTime = new TimeOnly(17, 0) };
+            week.Add(row);
+        }
+    }
+
+    private void OnTimeChanged(ScheduleDay row, bool isStart, ChangeEventArgs e)
+    {
+        if (!TimeOnly.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)) return;
+        if (isStart) row.StartTime = t;
+        else row.EndTime = t;
+    }
+
+    private async Task SaveSchedule()
+    {
+        if (schedDoctorId is not int did) return;
+
+        foreach (var row in week)
+        {
+            if (row.IsWorking && row.EndTime <= row.StartTime)
+            {
+                Fail($"{DayName(row.DayOfWeek)}: время окончания должно быть позже времени начала.");
+                return;
+            }
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var existing = await db.ScheduleDays.Where(s => s.DoctorId == did).ToListAsync();
+
+        foreach (var row in week)
+        {
+            var match = existing.FirstOrDefault(x => x.DayOfWeek == row.DayOfWeek);
+            if (match is null)
+            {
+                db.ScheduleDays.Add(new ScheduleDay
+                {
+                    DoctorId = did,
+                    DayOfWeek = row.DayOfWeek,
+                    IsWorking = row.IsWorking,
+                    StartTime = row.StartTime,
+                    EndTime = row.EndTime
+                });
+            }
+            else
+            {
+                match.IsWorking = row.IsWorking;
+                match.StartTime = row.StartTime;
+                match.EndTime = row.EndTime;
+            }
+        }
+        await db.SaveChangesAsync();
+        Ok("График работы сохранён.");
+    }
+
+    private async Task OnBookDoctorChanged(ChangeEventArgs e)
+    {
+        bookDoctorId = ParseInt(e);
+        bookServiceId = null;
+        bookServices = new();
+        regSlots = new();
+        regSlot = null;
+
+        if (bookDoctorId is int did)
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            bookServices = await db.DoctorServices
+                .Where(ds => ds.DoctorId == did)
+                .Select(ds => ds.Service)
+                .OrderBy(s => s.Name)
+                .ToListAsync();
+        }
+    }
+
+    private async Task OnBookServiceChanged(ChangeEventArgs e)
+    {
+        bookServiceId = ParseInt(e);
+        regSlot = null;
+        await LoadRegSlots();
+    }
+
+    private async Task OnBookDateChanged(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+            bookDate = d;
+        regSlot = null;
+        await LoadRegSlots();
+    }
+
+    private async Task LoadRegSlots()
+    {
+        regSlots = new();
+        if (bookDoctorId is int did && bookServiceId is int sid)
+            regSlots = await Booking.GetFreeSlotsAsync(did, sid, bookDate);
+    }
+
+    private async Task BookForPatient()
+    {
+        if (regPatientId is not int pid || bookDoctorId is not int did || bookServiceId is not int sid || regSlot is not DateTime start)
+            return;
+
+        var (ok, error) = await Booking.BookAsync(did, sid, pid, start);
+        if (ok)
+        {
+            Ok("Пациент записан на приём.");
+            regSlot = null;
+            await LoadRegSlots();
+        }
+        else
+        {
+            Fail(error ?? "Не удалось создать запись.");
+        }
+    }
+
+    private async Task OnDayDoctorChanged(ChangeEventArgs e)
+    {
+        dayDoctorId = ParseInt(e);
+        await LoadDayList();
+    }
+
+    private async Task OnDayDateChanged(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+            dayDate = d;
+        await LoadDayList();
+    }
+
+    private async Task LoadDayList()
+    {
+        dayList = new();
+        if (dayDoctorId is not int did) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var start = dayDate.ToDateTime(TimeOnly.MinValue);
+        var end = dayDate.ToDateTime(TimeOnly.MaxValue);
+        dayList = await db.Appointments
+            .Include(a => a.Patient).Include(a => a.Service)
+            .Where(a => a.DoctorId == did && a.StartTime >= start && a.StartTime <= end)
+            .OrderBy(a => a.StartTime)
+            .ToListAsync();
+    }
+
+    private async Task CancelReg(int id)
+    {
+        var (ok, error) = await Booking.CancelAsync(id, requirePatientId: null, enforceDeadline: false);
+        if (ok)
+        {
+            Ok("Запись отменена, время освобождено.");
+            await LoadDayList();
+        }
+        else
+        {
+            Fail(error ?? "Не удалось отменить запись.");
+        }
+    }
+
+    private void Ok(string m) { success = true; message = m; }
+    private void Fail(string m) { success = false; message = m; }
+
+    private static int? ParseInt(ChangeEventArgs e) => int.TryParse(e.Value?.ToString(), out var v) ? v : null;
+
+    private static readonly DayOfWeek[] WeekDays =
+    {
+        DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday,
+        DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday
+    };
+
+    private static string DayName(DayOfWeek d) => d switch
+    {
+        DayOfWeek.Monday => "Понедельник",
+        DayOfWeek.Tuesday => "Вторник",
+        DayOfWeek.Wednesday => "Среда",
+        DayOfWeek.Thursday => "Четверг",
+        DayOfWeek.Friday => "Пятница",
+        DayOfWeek.Saturday => "Суббота",
+        _ => "Воскресенье"
+    };
+
+    private static string StatusText(AppointmentStatus s) => s switch
+    {
+        AppointmentStatus.Scheduled => "Запланирован",
+        AppointmentStatus.Completed => "Завершён",
+        AppointmentStatus.Cancelled => "Отменён",
+        _ => "—"
+    };
+}
