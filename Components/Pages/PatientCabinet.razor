@@ -1,0 +1,163 @@
+@page "/cabinet"
+@attribute [Authorize(Roles = Roles.Patient)]
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject BookingService Booking
+
+<PageTitle>Личный кабинет — Lirika</PageTitle>
+
+<section class="section container">
+    @if (patient is null)
+    {
+        <p class="text-gray">Загрузка...</p>
+    }
+    else
+    {
+        <div class="profile-card">
+            <div class="profile-avatar">@Initials(patient.FullName)</div>
+            <div>
+                <h1 class="profile-name">@patient.FullName</h1>
+                <span class="profile-meta">Медкарта № @patient.Id · @patient.Phone</span>
+            </div>
+        </div>
+
+        @if (message is not null)
+        {
+            <div class="alert @(success ? "alert-success" : "alert-danger")">@message</div>
+        }
+
+        <div class="tabs mb-20">
+            <button class="btn btn-tab @(tab == 0 ? "active" : "")" @onclick="() => tab = 0">Активные записи</button>
+            <button class="btn btn-tab @(tab == 1 ? "active" : "")" @onclick="() => tab = 1">История посещений</button>
+        </div>
+
+        @if (tab == 0)
+        {
+            @if (!active.Any())
+            {
+                <div class="card">
+                    <p class="text-gray">У вас нет активных записей. <a href="booking" class="btn-primary-text">Записаться на приём</a></p>
+                </div>
+            }
+            else
+            {
+                <div class="appointments-grid">
+                    @foreach (var a in active)
+                    {
+                        <div class="card appointment-card">
+                            <div class="appointment-header">
+                                <span class="appointment-spec text-primary fw-600">@a.Service.Name.ToUpper()</span>
+                                <span class="badge badge-warning"><i class="fa-solid fa-clock"></i> Запланирован</span>
+                            </div>
+                            <h3 class="appointment-doctor">@a.Doctor.FullName</h3>
+                            <div class="appointment-time-box">
+                                <span><i class="fa-solid fa-calendar"></i> @a.StartTime.ToString("dd.MM.yyyy")</span>
+                                <span><i class="fa-solid fa-clock"></i> @a.StartTime.ToString("HH:mm")–@a.EndTime.ToString("HH:mm")</span>
+                                <span><i class="fa-solid fa-door-open"></i> Каб. @a.Doctor.OfficeNumber</span>
+                            </div>
+                            <div class="appointment-footer">
+                                @if (CanCancel(a))
+                                {
+                                    <button class="btn btn-outline text-danger" @onclick="() => Cancel(a.Id)">
+                                        <i class="fa-solid fa-xmark"></i> Отменить
+                                    </button>
+                                }
+                                else
+                                {
+                                    <span class="text-gray" style="font-size:13px">Отмена не позднее @BookingService.CancelDeadlineHours ч до приёма</span>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+        else
+        {
+            @if (!history.Any())
+            {
+                <div class="card"><p class="text-gray">История посещений пуста.</p></div>
+            }
+            else
+            {
+                <div class="services-table">
+                    <div class="service-row service-header">
+                        <div>Дата</div>
+                        <div>Врач</div>
+                        <div>Услуга</div>
+                        <div>Диагноз</div>
+                    </div>
+                    @foreach (var a in history)
+                    {
+                        <div class="service-row">
+                            <div class="fw-600">@a.StartTime.ToString("dd.MM.yyyy")</div>
+                            <div>@a.Doctor.FullName</div>
+                            <div class="text-gray">@a.Service.Name</div>
+                            <div>@(string.IsNullOrWhiteSpace(a.Diagnosis) ? "—" : a.Diagnosis)</div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+    }
+</section>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthState { get; set; }
+
+    private Patient? patient;
+    private List<Appointment> active = new();
+    private List<Appointment> history = new();
+    private int tab;
+    private string? message;
+    private bool success;
+    private int patientId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthState is not null)
+        {
+            var state = await AuthState;
+            if (int.TryParse(state.User.FindFirst("PatientId")?.Value, out var pid))
+                patientId = pid;
+        }
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        patient = await db.Patients.FindAsync(patientId);
+
+        active = await db.Appointments
+            .Include(a => a.Doctor).Include(a => a.Service)
+            .Where(a => a.PatientId == patientId && a.Status == AppointmentStatus.Scheduled)
+            .OrderBy(a => a.StartTime)
+            .ToListAsync();
+
+        history = await db.Appointments
+            .Include(a => a.Doctor).Include(a => a.Service)
+            .Where(a => a.PatientId == patientId && a.Status == AppointmentStatus.Completed)
+            .OrderByDescending(a => a.StartTime)
+            .ToListAsync();
+    }
+
+    private bool CanCancel(Appointment a) =>
+        a.StartTime - DateTime.Now >= TimeSpan.FromHours(BookingService.CancelDeadlineHours);
+
+    private async Task Cancel(int id)
+    {
+        var (ok, error) = await Booking.CancelAsync(id, patientId, enforceDeadline: true);
+        success = ok;
+        message = ok ? "Запись отменена." : error;
+        await Load();
+    }
+
+    private static string Initials(string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 2) return $"{parts[0][0]}{parts[1][0]}";
+        return name.Length > 0 ? name[0].ToString() : "?";
+    }
+}
