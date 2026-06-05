@@ -1,0 +1,81 @@
+<svg viewBox="0 0 800 600" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Холл клиники Lirika">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#EFF6FF"/>
+      <stop offset="1" stop-color="#DBEAFE"/>
+    </linearGradient>
+    <linearGradient id="desk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="800" height="600" rx="24" fill="url(#bg)"/>
+
+  <!-- floor -->
+  <path d="M0 452 H800 V576 a24 24 0 0 1 -24 24 H24 a24 24 0 0 1 -24 -24 Z" fill="#E7EEF7"/>
+  <line x1="0" y1="452" x2="800" y2="452" stroke="#CBD8EA" stroke-width="3"/>
+
+  <!-- window left -->
+  <rect x="60" y="96" width="150" height="230" rx="10" fill="#FFFFFF" stroke="#CFE0F5" stroke-width="4"/>
+  <line x1="135" y1="100" x2="135" y2="322" stroke="#CFE0F5" stroke-width="4"/>
+  <line x1="64" y1="211" x2="206" y2="211" stroke="#CFE0F5" stroke-width="4"/>
+  <rect x="72" y="108" width="55" height="95" rx="4" fill="#EAF3FF"/>
+  <rect x="143" y="108" width="55" height="95" rx="4" fill="#EAF3FF"/>
+
+  <!-- wall sign -->
+  <rect x="286" y="86" width="430" height="150" rx="16" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="4"/>
+  <!-- logo mark -->
+  <g transform="translate(330 130)">
+    <rect x="-6" y="-6" width="72" height="72" rx="18" fill="#EFF6FF"/>
+    <path d="M30 55 C 6 38, 2 20, 16 12 C 24 7, 30 12, 30 18 C 30 12, 36 7, 44 12 C 58 20, 54 38, 30 55 Z" fill="#3B82F6"/>
+    <path d="M6 32 H20 L25 22 L33 42 L39 30 H54" stroke="#FFFFFF" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="420" y="150" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="58" font-weight="700" fill="#1E293B">Lirika</text>
+  <text x="422" y="188" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="21" font-weight="500" fill="#64748B">медицинская клиника</text>
+
+  <!-- clock -->
+  <circle cx="245" cy="120" r="26" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="4"/>
+  <line x1="245" y1="120" x2="245" y2="104" stroke="#3B82F6" stroke-width="3" stroke-linecap="round"/>
+  <line x1="245" y1="120" x2="257" y2="126" stroke="#3B82F6" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- plant right -->
+  <rect x="676" y="360" width="60" height="92" rx="8" fill="#93C5A9"/>
+  <path d="M706 360 C 690 320, 672 322, 676 300 C 700 306, 706 330, 706 360 Z" fill="#4F9E76"/>
+  <path d="M706 360 C 722 322, 742 326, 740 302 C 716 308, 708 330, 706 360 Z" fill="#5FB187"/>
+  <path d="M706 360 C 704 322, 706 300, 706 288 C 712 312, 710 340, 706 360 Z" fill="#4F9E76"/>
+
+  <!-- receptionist -->
+  <g transform="translate(430 300)">
+    <ellipse cx="0" cy="150" rx="70" ry="20" fill="#C7D6EA" opacity="0.5"/>
+    <path d="M-46 150 C -46 96, -30 74, 0 74 C 30 74, 46 96, 46 150 Z" fill="#FFFFFF"/>
+    <path d="M-46 150 C -46 118, -34 100, -20 92 L -20 150 Z" fill="#E8F0FB"/>
+    <path d="M46 150 C 46 118, 34 100, 20 92 L 20 150 Z" fill="#E8F0FB"/>
+    <rect x="-14" y="60" width="28" height="30" rx="10" fill="#F2C6A6"/>
+    <circle cx="0" cy="44" r="30" fill="#F7D3B5"/>
+    <path d="M-30 40 C -30 14, 30 14, 30 40 C 30 26, 24 16, 0 16 C -24 16, -30 26, -30 40 Z" fill="#5B3B2E"/>
+    <circle cx="-10" cy="44" r="3" fill="#3B2A20"/>
+    <circle cx="12" cy="44" r="3" fill="#3B2A20"/>
+    <path d="M-6 56 Q 1 61 8 56" stroke="#C98A63" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <!-- stethoscope -->
+    <path d="M-12 78 C -20 100, -30 104, -30 120" stroke="#334155" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M12 78 C 20 100, 30 104, 30 120" stroke="#334155" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <circle cx="30" cy="126" r="8" fill="#3B82F6"/>
+  </g>
+
+  <!-- reception desk -->
+  <rect x="150" y="392" width="500" height="86" rx="10" fill="url(#desk)"/>
+  <rect x="132" y="372" width="536" height="30" rx="10" fill="#1E3A8A"/>
+  <!-- desk front name plate -->
+  <rect x="300" y="410" width="200" height="52" rx="10" fill="#FFFFFF"/>
+  <g transform="translate(320 421)">
+    <path d="M16 30 C 3 20, 1 11, 8 7 C 13 4, 16 7, 16 11 C 16 7, 19 4, 24 7 C 31 11, 29 20, 16 30 Z" fill="#3B82F6"/>
+    <path d="M2 17 H10 L13 11 L18 23 L21 15 H30" stroke="#3B82F6" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.35"/>
+  </g>
+  <text x="356" y="446" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="27" font-weight="700" fill="#1E293B">Lirika</text>
+
+  <!-- small dots decoration -->
+  <circle cx="120" cy="360" r="6" fill="#93C5FD"/>
+  <circle cx="690" cy="150" r="7" fill="#93C5FD"/>
+  <circle cx="640" cy="320" r="5" fill="#BFDBFE"/>
+</svg>
