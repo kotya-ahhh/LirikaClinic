@@ -24,12 +24,33 @@ public class ReportService
 
         await using var db = await _dbFactory.CreateDbContextAsync();
 
-        return await db.Appointments
+        var grouped = await db.Appointments
             .Where(a => a.Status == AppointmentStatus.Completed && a.StartTime >= start && a.StartTime <= end)
-            .GroupBy(a => new { a.DoctorId, a.Doctor.FullName, a.Doctor.Specialization })
-            .Select(g => new WorkloadRow(g.Key.FullName, g.Key.Specialization, g.Count(), g.Sum(x => x.Price)))
-            .OrderByDescending(r => r.Count)
+            .GroupBy(a => a.DoctorId)
+            .Select(g => new
+            {
+                DoctorId = g.Key,
+                Count = g.Count(),
+                Revenue = g.Sum(x => x.Price)
+            })
             .ToListAsync();
+
+        if (grouped.Count == 0)
+            return new List<WorkloadRow>();
+
+        var doctorIds = grouped.Select(x => x.DoctorId).ToList();
+        var doctors = await db.Doctors
+            .Where(d => doctorIds.Contains(d.Id))
+            .Select(d => new { d.Id, d.FullName, d.Specialization })
+            .ToListAsync();
+
+        return grouped
+            .Join(doctors,
+                g => g.DoctorId,
+                d => d.Id,
+                (g, d) => new WorkloadRow(d.FullName, d.Specialization, g.Count, g.Revenue))
+            .OrderByDescending(r => r.Count)
+            .ToList();
     }
 
     public async Task<byte[]> BuildWorkloadReportAsync(DateOnly from, DateOnly to)

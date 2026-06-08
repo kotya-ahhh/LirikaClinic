@@ -2,7 +2,7 @@
 @attribute [Authorize(Roles = Roles.Patient)]
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @inject IDbContextFactory<ApplicationDbContext> DbFactory
-@inject BookingService Booking
+@inject BookingService Bookings
 
 <PageTitle>Запись на приём — Lirika</PageTitle>
 
@@ -145,7 +145,7 @@
     {
         slots = new();
         if (doctorId is int did && serviceId is int sid)
-            slots = await Booking.GetFreeSlotsAsync(did, sid, date);
+            slots = await Bookings.GetFreeSlotsAsync(did, sid, date);
     }
 
     private void SelectSlot(DateTime slot) => selectedSlot = slot;
@@ -156,7 +156,7 @@
             return;
 
         busy = true;
-        var (ok, error) = await Booking.BookAsync(did, sid, patientId, start);
+        var (ok, error) = await Bookings.BookAsync(did, sid, patientId, start);
         busy = false;
 
         success = ok;
