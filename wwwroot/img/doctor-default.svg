@@ -1,0 +1,7 @@
+<svg viewBox="0 0 300 220" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Фотография врача не загружена">
+  <rect width="300" height="220" fill="#EEF2F7"/>
+  <path d="M56 220 C56 150 92 130 150 130 C208 130 244 150 244 220 Z" fill="#DCE4EE"/>
+  <rect x="134" y="110" width="32" height="36" rx="12" fill="#C3CEDD"/>
+  <circle cx="150" cy="86" r="42" fill="#CBD5E1"/>
+  <path d="M110 176 h80" stroke="#B7C2D2" stroke-width="0" />
+</svg>
